@@ -7,13 +7,20 @@
 // gcc -O torrentcheck.c sha1.c -o torrentcheck
 // gcc -O -Dfopen=fopen64 -D_FILE_OFFSET_BITS=64 -DUSE_FTELLO torrentcheck.c sha1.c -o torrentcheck
 //
+// For ARM64/aarch64:
+// gcc -O -D_FILE_OFFSET_BITS=64 torrentcheck.c sha1.c -o torrentcheck
+//
 // For win32 mingw "gcc version 4.5.0":
 // gcc -O -D_FILE_OFFSET_BITS=64 -DUSE_FTELLO64 -DWIN32 torrentcheck.c sha1.c -o torrentcheck
 
 #include <stdio.h>
 #include <fcntl.h>
 #include <stdlib.h>
+#ifndef __APPLE__
+#ifndef __aarch64__
 #include <malloc.h>
+#endif
+#endif
 #include <string.h>
 
 // Begin required for SHA1
@@ -37,13 +44,18 @@ extern void SHAFinal(BYTE *output, SHA_CTX *);
 // For filter mode only, torrent buffer length depends on the torrent
 #define inputBufLen 262144
 
-#ifdef NATIVE64BIT
+#if defined(__aarch64__) || defined(__x86_64__) || defined(_M_X64) || defined(_M_AMD64) || (defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8)
+typedef long long INT64;
+#elif defined(NATIVE64BIT)
 typedef long int INT64;
 #else
 typedef long long INT64;
 #endif
 
-#ifdef USE_FTELLO64
+#if defined(__aarch64__) || defined(__x86_64__) || defined(_M_X64) || defined(_M_AMD64) || (defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ == 8)
+#define tc_fseek fseeko
+#define tc_ftell ftello
+#elif defined(USE_FTELLO64)
 #define tc_fseek fseeko64
 #define tc_ftell ftello64
 #else
@@ -67,6 +79,12 @@ typedef struct {
 	INT64 numBytes;
 	int errorsFound;
 } fileRecord;
+
+// Function prototypes
+int beStepOver(BYTE* benstr,int benstrLen,int benstrOffset);
+int beParseInteger(BYTE* benstr,int benstrLen,int benstrOffset,INT64* longOut);
+int beParseString(BYTE* benstr,int benstrLen,int benstrOffset,BYTE** stringBegin,int* stringLen);
+int beFindInDict(BYTE* benstr,int benstrLen,int benstrOffset,BYTE* dictKey);
 
 // Extracts the integer
 // Returns the new offset into the input,
